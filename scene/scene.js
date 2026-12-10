@@ -288,7 +288,9 @@ if (!RECORD) {
 }
 function frame(t) {
   const a = island.userData.cutMid + Math.sin(t * TAU) * 0.32 + yaw;
-  const dist = 37 * zoom;
+  const fit = Math.min(1, camera.aspect / (1200 / 460));
+  const dist = 37 * zoom / Math.sqrt(fit);
+  for (const c of labels.children) { if (c.userData.x === undefined) c.userData.x = c.position.x; c.position.x = c.userData.x * Math.sqrt(fit); }
   camera.position.set(Math.sin(a) * dist, 6.5 + Math.sin(t * TAU + 1) * 0.5, Math.cos(a) * dist);
   cutLight.position.set(Math.sin(island.userData.cutMid) * 12, 0, Math.cos(island.userData.cutMid) * 12);
   camera.lookAt(target);
