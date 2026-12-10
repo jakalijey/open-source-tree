@@ -5,6 +5,7 @@ import math
 import os
 import re
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -54,7 +55,12 @@ def measure(user, extra):
 
     pkgs = set()
     npm = safe(lambda: get(f"https://registry.npmjs.org/-/v1/search?text=maintainer:{user}&size=100"), {})
-    pkgs |= {("npm", o["package"]["name"]) for o in npm.get("objects", [])}
+    owners = {user.lower()} | {o["login"].lower() for o in safe(lambda: get(f"https://api.github.com/users/{user}/orgs?per_page=100"), [])}
+    for o in npm.get("objects", []):
+        repo = ((o["package"].get("links") or {}).get("repository") or "").lower()
+        hit = re.search(r"github\.com[/:]([^/]+)/", repo)
+        if hit and hit.group(1) in owners:
+            pkgs.add(("npm", o["package"]["name"]))
     cu = safe(lambda: get(f"https://crates.io/api/v1/users/{user}")["user"]["id"], None)
     if cu:
         cr = safe(lambda: get(f"https://crates.io/api/v1/crates?user_id={cu}&per_page=100"), {})
@@ -122,8 +128,13 @@ def repo_signals(full, info):
     created, updated = p(info["created_at"]), p(info["updated_at"])
     sig = {"created_since": (now - created).days // 30, "updated_since": (now - updated).days // 30}
     api = "https://api.github.com/repos/" + full
-    sig["contributor_count"] = safe(lambda: count_pages(api + "/contributors?per_page=1&anon=true"), 0)
-    top = safe(lambda: get(api + "/contributors?per_page=15"), [])
+    try:
+        sig["contributor_count"] = count_pages(api + "/contributors?per_page=1&anon=true")
+    except urllib.error.HTTPError as e:
+        if e.code != 403:
+            raise
+        sig["contributor_count"] = 5000
+    top = [] if sig["contributor_count"] >= 5000 else safe(lambda: get(api + "/contributors?per_page=15"), [])
     orgs = set()
     for c in top:
         if c.get("login", "").endswith("[bot]"):
@@ -132,7 +143,7 @@ def repo_signals(full, info):
         comp = comp.lower().replace("inc.", "").replace("llc", "").replace("@", "").replace(" ", "").rstrip(",")
         if comp:
             orgs.add(comp)
-    sig["org_count"] = len(orgs)
+    sig["org_count"] = 10 if sig["contributor_count"] >= 5000 else len(orgs)
     year = (now - dt.timedelta(days=365)).strftime("%Y-%m-%dT%H:%M:%SZ")
     sig["commit_frequency"] = round(safe(lambda: count_pages(api + f"/commits?per_page=1&since={year}"), 0) / 52, 2)
     rel = safe(lambda: get(api + "/releases?per_page=100"), [])
@@ -157,7 +168,7 @@ def criticality(user):
     repos = sorted(repos, key=lambda r: (r.get("stargazers_count", 0), r.get("pushed_at") or ""), reverse=True)[:6]
     best = (0.0, "")
     for r in repos:
-        sc = pike(repo_signals(r["full_name"], r))
+        sc = safe(lambda: pike(repo_signals(r["full_name"], r)), 0.0)
         if sc > best[0]:
             best = (sc, r["name"])
     return best
