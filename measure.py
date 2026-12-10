@@ -36,15 +36,21 @@ def safe(f, default):
 
 
 def measure(user, extra):
+    try:
+        get(f"https://api.github.com/users/{user}")
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            sys.exit(f"GitHub user not found: {user}")
+        raise
     since = (dt.date.today() - dt.timedelta(days=365)).isoformat()
     m = {}
 
-    items, total = search_all(f"author:{user} type:pr is:merged -user:{user} merged:>={since}")
+    items, total = safe(lambda: search_all(f"author:{user} type:pr is:merged -user:{user} merged:>={since}"), ([], 0))
     m["prs"] = total
     m["seeds"] = sorted((i["pull_request"].get("merged_at") or i["closed_at"], i["repository_url"].split("/repos/")[1])
                         for i in items)
 
-    ext, _ = search_all(f"user:{user} type:pr is:merged -author:{user} merged:>={since}")
+    ext, _ = safe(lambda: search_all(f"user:{user} type:pr is:merged -author:{user} merged:>={since}"), ([], 0))
     per = collections.defaultdict(set)
     for i in ext:
         who = (i.get("user") or {}).get("login", "")
