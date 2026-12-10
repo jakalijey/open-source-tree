@@ -1,0 +1,44 @@
+name: Open source tree
+description: Grow a living 3D tree from your open source work and put it on your GitHub profile.
+author: jakalijey
+branding:
+  icon: feather
+  color: orange
+inputs:
+  user:
+    description: GitHub user to draw. Defaults to the owner of the repository.
+    default: ${{ github.repository_owner }}
+  output:
+    description: Folder the tree is written to.
+    default: open-source-tree
+  packages:
+    description: Extra packages to count, for example pypi:requests,npm:left-pad. npm packages and crates you maintain are found by your login.
+    default: ""
+  token:
+    description: Token used to read public GitHub data.
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Install renderer
+      shell: bash
+      run: |
+        python -m pip install --quiet playwright
+        python -m playwright install --with-deps chromium > /dev/null
+        command -v ffmpeg > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null)
+    - name: Measure
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        TREE_USER: ${{ inputs.user }}
+        TREE_OUT: ${{ inputs.output }}
+        TREE_PACKAGES: ${{ inputs.packages }}
+      run: python "$GITHUB_ACTION_PATH/measure.py" "$TREE_USER" "$TREE_OUT/tree.json" "$TREE_PACKAGES"
+    - name: Draw
+      shell: bash
+      env:
+        TREE_OUT: ${{ inputs.output }}
+      run: python "$GITHUB_ACTION_PATH/render.py" "$TREE_OUT/tree.json" "$TREE_OUT"
