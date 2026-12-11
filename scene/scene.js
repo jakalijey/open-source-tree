@@ -1,4 +1,4 @@
-import * as THREE from './lib/three.module.min.js';
+import * as THREE from './lib/three.module.js';
 
 const params = new URLSearchParams(location.search);
 const RECORD = params.has('record');
